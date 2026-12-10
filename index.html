@@ -135,8 +135,9 @@ ul.ops{display:none;list-style:none;margin:8px 0;padding:0}
 ul.ops li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
 ul.ops li .k{display:block}
 .ref-liq{display:flex;flex-direction:column;gap:8px}
-.ref-row{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
+.ref-row{display:grid;grid-template-columns:minmax(0,1fr) 110px 150px;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
 .ref-row:first-child{border-top:0}
+.ref-row .right{text-align:right}
 .ref-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .ref-nums div{background:var(--orange-soft);border-radius:8px;padding:6px 10px}
 .mgmt-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
@@ -340,6 +341,10 @@ header .logo{cursor:pointer;-webkit-tap-highlight-color:transparent}
         <button id="dl-go" type="button" class="btn accent">Scarica</button>
       </div>
       <div class="err" id="dl-err"></div>
+    </div>
+    <div class="note bh" id="eve-miss" role="status" aria-live="polite" hidden style="margin:0;align-items:center">
+      <span class="bh-ico"></span><span class="bh-txt" style="flex:1"></span>
+      <button id="eve-go" type="button" class="btn accent" style="flex:none;padding:6px 12px">Avviala ora</button>
     </div>
     <div id="banners"></div>
     <div class="toolbar">
@@ -557,7 +562,7 @@ var CONFIG_FISSA = {
 
   // ---- Scritta in fondo alla schermata di sblocco e nella guida (logo ER) ----
   // {DATA} diventa l'anno e il mese del rilascio (ad esempio 2026/11), scritto dal programma
-  firma: "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.2 - {DATA}",
+  firma: "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.3 - {DATA}",
 
   // ---- Indirizzi internet del cruscotto ----
   indirizzi: {
@@ -896,7 +901,7 @@ var DATA_RILASCIO = "2026/12";
   }
   function lockDelay() { return prot && prot.lockAfter ? prot.lockAfter * 60000 : 30000; }
   function firma() {
-    return String((CONFIG_FISSA && CONFIG_FISSA.firma) || "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.2 - {DATA}")
+    return String((CONFIG_FISSA && CONFIG_FISSA.firma) || "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.3 - {DATA}")
       .replace("{DATA}", typeof DATA_RILASCIO === "string" ? DATA_RILASCIO : "");
   }
   function lkErr(t) { $("lk-err").textContent = t || ""; }
@@ -1236,8 +1241,12 @@ var DATA_RILASCIO = "2026/12";
       var px = ((r.andamento || {}).prezzi || []).slice(-63);
       var up = px.length > 1 && px[px.length - 1] >= px[0];
       var color = r.ufficiale ? "var(--orange)" : up ? "var(--buy-line)" : "var(--sell-line)";
-      var third = r.tasso ? '<span class="k">3 mesi ' + points(r.prezzo, r.valore_3m) + "</span>"
-        : '<b class="' + pctCls(r.var3m) + '" style="font-size:13px">3 mesi ' + pctOrDash(r.var3m) + "</b>";
+      // riga chiusa: la linea (e il suo colore) dice i 3 mesi, il numero piccolo dice oggi; i dettagli nella
+      // scheda grande. €STR: si muove di millesimi al giorno, resta la variazione a 3 mesi
+      var today = Math.round((r["var"] || 0) * 10) / 10;
+      var third = r.ufficiale ? '<span class="k">3 mesi ' + points(r.prezzo, r.valore_3m) + "</span>"
+        : r.tasso ? '<b class="' + pctCls(today) + '" style="font-size:13px">oggi ' + points(r.prezzo, r.prezzo / (1 + (r["var"] || 0) / 100)) + "</b>"
+        : '<b class="' + pctCls(today) + '" style="font-size:13px">oggi ' + pctOrDash(r["var"]) + "</b>";
       return '<button type="button" class="ref-row" data-ref="' + esc(r.ticker) + '"><span><b>' + esc(r.nome) + '</b><br><span class="k">' + esc(r.ufficiale ? "tasso BCE" : r.ticker) + "</span></span>" +
         spark(px, color) +
         '<span class="right"><b>' + refValue(r) + '</b><br>' + third + "</span></button>";
@@ -1617,6 +1626,7 @@ var DATA_RILASCIO = "2026/12";
         var data = JSON.parse(res[0]);
         renderData(data);
         preloadBtp();
+        checkEvening();
         status(fromCopy || navigator.onLine === false ? "Senza connessione: mostro l'ultima analisi salvata su questo dispositivo." : "Dati caricati da GitHub.");
       } else {
         status("Collegamento riuscito. Nessuna analisi ancora: premi Ricalcola ora.");
@@ -2548,6 +2558,69 @@ var DATA_RILASCIO = "2026/12";
   // ------------------------------------------------------------ pulsanti
   $("btn-refresh").addEventListener("click", loadAll);
   $("btn-refresh-ref").addEventListener("click", loadAll);
+  // ------------------------------------------------------------ analisi della sera non partita (1.3.3)
+  // GitHub a volte salta gli avvii programmati: dopo le 19:30 di un giorno di Borsa, se l'analisi della sera
+  // manca e su GitHub non c'è un'esecuzione in corso, un riquadro in Titoli permette di avviarla
+  var eveBusy = false, eveTick = null, eveDone = 0, eveRunning = false;
+  function eveMsg(state, text) {
+    var el = $("eve-miss");
+    el.hidden = !state;
+    if (!state) return;
+    el.className = "note bh bh-" + state;
+    el.querySelector(".bh-ico").textContent = state === "ok" ? "✓" : state === "warn" ? "!" : "";
+    el.querySelector(".bh-txt").textContent = text;
+    $("eve-go").hidden = state !== "warn" || eveBusy;
+  }
+  function romeNow() {
+    var p = {};
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" }).formatToParts(new Date())
+      .forEach(function (x) { p[x.type] = x.value; });
+    return { iso: p.year + "-" + p.month + "-" + p.day, min: Number(p.hour) * 60 + Number(p.minute), wd: p.weekday };
+  }
+  function eveningMissing() {
+    if (EMBEDDED || !current || !canCommand() || (prot && !secrets)) return false;
+    var n = romeNow();
+    if (n.wd === "Sat" || n.wd === "Sun" || (current.chiusure_borsa || []).indexOf(n.iso) >= 0) return false;
+    if (n.min < 19 * 60 + 30) return false;
+    var gen = String(current.generato || ""), rep = current.ora_report || "18:00";
+    return !(gen.slice(0, 10) === n.iso && gen.slice(11, 16) >= rep);
+  }
+  function checkEvening() {
+    if (eveBusy) return;
+    if (eveDone && Date.now() - eveDone < 3600000) return;          // resta il verde di "completata"
+    if (!eveningMissing()) { if (eveRunning) { eveRunning = false; loadAll(); } eveMsg("", ""); return; }
+    // c'è già un'esecuzione in corso o in coda su GitHub (avvio programmato in ritardo)? allora si aspetta
+    api(loadCfg(), "/actions/workflows/" + WORKFLOW + "/runs?per_page=5").then(function (j) {
+      if (eveBusy || (eveDone && Date.now() - eveDone < 3600000)) return;
+      var live = (j.workflow_runs || []).some(function (r) { return r.status !== "completed"; });
+      if (live) {
+        eveRunning = true;
+        eveMsg("wait", "L'analisi di stasera è in corso su GitHub: i dati arrivano da soli alla fine.");
+      } else {
+        if (eveRunning) { eveRunning = false; loadAll(); return; }   // appena finita: si ricaricano i dati
+        eveMsg("warn", "L'analisi di stasera non è partita: GitHub non l'ha avviata all'orario previsto.");
+      }
+    }).catch(function () {
+      eveMsg("warn", "L'analisi di stasera non è partita: GitHub non l'ha avviata all'orario previsto.");
+    });
+  }
+  setInterval(checkEvening, 120000);
+  $("eve-go").addEventListener("click", function () {
+    if (eveBusy || busy) return;
+    eveBusy = true;
+    var t0 = Date.now();
+    function tick() {
+      var sec = Math.floor((Date.now() - t0) / 1000);
+      eveMsg("wait", "Analisi di stasera avviata: di solito 10–12 minuti… (" + Math.floor(sec / 60) + ":" + pad2(sec % 60) + ")");
+    }
+    tick(); clearInterval(eveTick); eveTick = setInterval(tick, 1000);
+    dispatchAndWait({ modalita: "analizza" }, "Analisi di stasera").then(function (ok) {
+      clearInterval(eveTick); eveBusy = false;
+      if (ok) { eveDone = Date.now(); eveMsg("ok", "Analisi di stasera completata alle " + hhmm(Date.now()) + "."); }
+      else eveMsg("warn", "Analisi di stasera non riuscita: il motivo è nella riga di stato in alto. Puoi riprovare.");
+    });
+  });
   $("btn-run").addEventListener("click", function () { dispatchAndWait({ modalita: "analizza" }, "Ricalcolo"); });
   // ------------------------------------------------------------ gestione: aggiunta
   var editingPos = null;
@@ -3018,7 +3091,7 @@ window.DOMANDE_PREIMPOSTATE = {
    ===================================================================== */
 window.GUIDA_APP = [
   { titolo: "Cosa fa il cruscotto",
-    testo: "Ogni sera di Borsa aperta, dopo le 18:00 (di solito alle 18:18), il programma su GitHub analizza i tuoi titoli: combina l'analisi tecnica dei prezzi con le notizie degli ultimi {GIORNI_NOTIZIE} giorni, valutate da Gemini, e ti manda su Telegram il riepilogo e, se attivo, il file del cruscotto. Ogni ora legge i comandi del bot. Non compra né vende nulla: i segnali non sono consulenza finanziaria.\n- **Titoli**: segnali su tre orizzonti, notizie, verifica sul passato, backtest personalizzato e analisi con Gemini.\n- **BTP**: analisi del listino del MOT. La pagina si apre già piena con i titoli che hanno un prezzo nell'ultimo salvataggio (compressa: Espandi per i filtri); Scarica dati porta l'elenco completo con i prezzi del momento.\n- **Riferimenti**: €STR della BCE, indici, cambi e materie prime.\n- **Portafoglio**: le tue posizioni con valore, peso, risultato e cedole dei BTP; i prezzi arrivano da soli con l'analisi della sera, e Aggiorna prezzi porta quelli del momento.\n- **Gestione**: strumenti, posizioni, chiavi, suoni e protezione." },
+    testo: "Ogni sera di Borsa aperta, dopo le 18:00 (di solito alle 18:18), il programma su GitHub analizza i tuoi titoli: combina l'analisi tecnica dei prezzi con le notizie degli ultimi {GIORNI_NOTIZIE} giorni, valutate da Gemini, e ti manda su Telegram il riepilogo e, se attivo, il file del cruscotto. Ogni ora legge i comandi del bot. GitHub a volte salta o ritarda gli avvii programmati: per questo la sera ci sono avvii in più e, se dopo le 19:30 di un giorno di Borsa l'analisi manca ancora, in Titoli compare il riquadro \"L'analisi di stasera non è partita\" con il pulsante Avviala ora (se un'analisi è già in corso su GitHub, il riquadro lo dice e aspetta). Non compra né vende nulla: i segnali non sono consulenza finanziaria.\n- **Titoli**: segnali su tre orizzonti, notizie, verifica sul passato, backtest personalizzato e analisi con Gemini.\n- **BTP**: analisi del listino del MOT. La pagina si apre già piena con i titoli che hanno un prezzo nell'ultimo salvataggio (compressa: Espandi per i filtri); Scarica dati porta l'elenco completo con i prezzi del momento.\n- **Riferimenti**: €STR della BCE, indici, cambi e materie prime. In ogni riga la linea mostra i 3 mesi (verde se salgono, rossa se scendono) e il numero piccolo la variazione di oggi (per i tassi in punti; per l'€STR la variazione a 3 mesi); toccando la riga si apre la scheda con 3 e 12 mesi, minimo e massimo. Su Telegram la sera arrivano i dati del giorno; i 3 mesi arrivano nel riepilogo di inizio mese.\n- **Portafoglio**: le tue posizioni con valore, peso, risultato e cedole dei BTP; i prezzi arrivano da soli con l'analisi della sera, e Aggiorna prezzi porta quelli del momento.\n- **Gestione**: strumenti, posizioni, chiavi, suoni e protezione." },
   { titolo: "Prezzi di BTP e obbligazioni",
     testo: "A ogni analisi nei giorni di Borsa il programma su GitHub legge i prezzi da Borsa Italiana, senza che tu debba aprire nulla.\n- **Listino BTP**: tutti i BTP del MOT, salvati nello storico BTP su GitHub (una riga per titolo per giorno, vale l'ultima lettura). Si salvano solo i dati di fatto: prezzo, descrizione, scadenza e cedola come la mostra il listino; rendimento netto e duration li calcola la pagina BTP quando la apri.\n- **Pagina BTP**: si apre già piena con l'ultimo salvataggio dello storico (della sera o fatto da te), pronta per filtri e Analisi con Gemini (anche la simulazione di vendita anticipata). In alto c'è scritto quanti titoli, di che giorno e di che ora; ci sono solo i titoli che quel giorno avevano un prezzo.\n- **Altre obbligazioni in portafoglio** (anche BOT e titoli di Stato fuori dal listino BTP): la prima volta il programma cerca la scheda del titolo su Borsa Italiana (MOT, EuroTLX, ExtraMOT) e ne memorizza l'indirizzo; dalle sere dopo va a colpo sicuro. Se cambi gli indirizzi delle schede in `config.ini`, i titoli non trovati si cercano di nuovo subito. Se non la trova te lo scrive in Da controllare: puoi inserire il prezzo con Prezzo di oggi oppure indicare tu la pagina con il comando del bot `pagina ISIN indirizzo`.\n- **Quale prezzo vince in Portafoglio**: prezzo a mano di oggi, poi il più recente tra Aggiorna prezzi, listino scaricato ora e prezzi della sera, poi l'ultimo prezzo a mano, infine quello di acquisto.\n- **Se Borsa Italiana non risponde** o la pagina non si legge: resta l'ultimo prezzo salvato e compare un avviso in Da controllare. Nel registro dell'analisi su GitHub (Actions) c'è l'inizio della pagina ricevuta, utile per capire cosa è cambiato." },
   { titolo: "Cosa salva e cosa no",
