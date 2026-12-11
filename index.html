@@ -362,7 +362,7 @@ header .logo{cursor:pointer;-webkit-tap-highlight-color:transparent}
       </select>
     </div>
     <div class="list" id="signals"><div class="empty">Nessun dato ancora caricato.</div></div>
-    <p class="k" style="margin:0">Da +1 a +10 compra, da −1 a −10 vendi o non comprare, da =0 (non è chiaro) a =10 (laterale netto, aspetta). Il segnale grande è quello di medio termine. I segnali non costituiscono consulenza finanziaria.</p>
+    <p class="k" style="margin:0">Il segno conta: + valuta entrata o compra, − valuta uscita o vendi, = resta come sei (da =0, non è chiaro, a =10, laterale netto). Il segnale grande è quello di medio termine. I segnali non costituiscono consulenza finanziaria.</p>
     <section class="card coll" id="sec-bt">
       <div class="card-title" role="button" tabindex="0" aria-expanded="false">Backtest personalizzato</div>
       <div class="form">
@@ -568,7 +568,7 @@ var CONFIG_FISSA = {
 
   // ---- Scritta in fondo alla schermata di sblocco e nella guida (logo ER) ----
   // {DATA} diventa l'anno e il mese del rilascio (ad esempio 2026/11), scritto dal programma
-  firma: "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.4 - {DATA}",
+  firma: "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.5 - {DATA}",
 
   // ---- Indirizzi internet del cruscotto ----
   indirizzi: {
@@ -907,7 +907,7 @@ var DATA_RILASCIO = "2026/12";
   }
   function lockDelay() { return prot && prot.lockAfter ? prot.lockAfter * 60000 : 30000; }
   function firma() {
-    return String((CONFIG_FISSA && CONFIG_FISSA.firma) || "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.4 - {DATA}")
+    return String((CONFIG_FISSA && CONFIG_FISSA.firma) || "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.5 - {DATA}")
       .replace("{DATA}", typeof DATA_RILASCIO === "string" ? DATA_RILASCIO : "");
   }
   function lkErr(t) { $("lk-err").textContent = t || ""; }
@@ -2133,12 +2133,22 @@ var DATA_RILASCIO = "2026/12";
     var savedPreset = store.get(prefix + "domanda");
     if (savedPreset && list.some(function (p) { return p.id === savedPreset; })) sel.value = savedPreset;
     function preset() { return list.filter(function (p) { return p.id === sel.value; })[0]; }
-    function load() { txt.value = store.get(prefix + sel.value) || preset().testo; }
+    // testo cambiato a mano: resta salvato sul dispositivo e prevale su quello preimpostato, quindi lo si dice (1.3.5)
+    var custom = document.createElement("p");
+    custom.className = "k gp-custom"; custom.hidden = true; custom.style.margin = "4px 0 0";
+    custom.textContent = "✎ Testo modificato da te: Ripristina torna a quello preimpostato.";
+    txt.insertAdjacentElement("afterend", custom);
+    function markCustom() {
+      var mine = store.get(prefix + sel.value);
+      if (mine != null && mine === preset().testo) { store.del(prefix + sel.value); mine = null; }
+      custom.hidden = mine == null;
+    }
+    function load() { txt.value = store.get(prefix + sel.value) || preset().testo; markCustom(); }
     function showModel() { section.querySelector(".gp-model").textContent = "Modello: " + modelName(geminiModel()); }
     load(); showModel();
     section._showModel = showModel;
     sel.addEventListener("change", function () { store.set(prefix + "domanda", sel.value); load(); out.innerHTML = ""; });
-    txt.addEventListener("input", function () { store.set(prefix + sel.value, txt.value); });
+    txt.addEventListener("input", function () { store.set(prefix + sel.value, txt.value); markCustom(); });
     section.querySelector(".gp-reset").addEventListener("click", function () { store.del(prefix + sel.value); load(); });
     section.querySelector(".gp-go").addEventListener("click", function () {
       var key = geminiKey();
@@ -3172,7 +3182,7 @@ window.GUIDA_APP = [
   { titolo: "Voti delle notizie: come cambiarne la sensibilità",
     testo: "- **Regole di voto**: repository privato → file `prompt_notizie.txt` → matita ✏️. È il testo che Gemini legge ogni sera: scala da −10 a +10, rilevanza, regole per cronache di Borsa e notizie generiche, istruzione di rigore. Per voti più decisi, ad esempio, togli o ammorbidisci la regola \"in caso di dubbio, voto vicino a 0\". Vale dalla sera dopo; le notizie già salvate non cambiano.\n- **Quanto contano le notizie**: `config.ini` → sezione `[segnali]`: `peso_tecnica` e `peso_notizie` (la somma deve fare 1, altrimenti compare un avviso in Da controllare) e `soglia` (più alta = segnali più prudenti).\n- **Quali notizie arrivano**: parole chiave di ogni titolo (Gestione → Titoli con segnali → Modifica, oppure il comando parole del bot). La prima parola chiave serve anche per cercare su Google News: sceglila precisa (ad esempio leonardo spa e non leonardo), così entrano meno notizie che non c'entrano." },
   { titolo: "Domande di Gemini nell'app",
-    testo: "- **Domande preimpostate** di Titoli, Riferimenti e Portafoglio e istruzione di rigore: blocco `DOMANDE_PREIMPOSTATE` in fondo al file del cruscotto. Nel file da computer: apri con il Blocco note, cerca DOMANDE PREIMPOSTATE, cambia il testo tra le virgolette e salva. Nella web app: stesso blocco nel file `index.html` del repository pubblico cruscotto-app (matita ✏️ → Commit changes), oppure in `src/app.html` del repository privato prima di generare un nuovo rilascio.\n- **Modifica al volo**: nel pannello Analisi con Gemini puoi cambiare il testo prima di inviarlo; Ripristina torna a quello del blocco.\n- **Modello dell'app**: Gestione → Gemini → Modello (ora: {MODELLO_APP}). In cima i consigliati (blocco `CONFIG_FISSA`, voce `modelli_gemini`), sotto gli altri modelli che Google rende disponibili alla tua chiave, aggiornati da soli." },
+    testo: "- **Domande preimpostate** di Titoli, Riferimenti e Portafoglio e istruzione di rigore: blocco `DOMANDE_PREIMPOSTATE` in fondo al file del cruscotto. Nel file da computer: apri con il Blocco note, cerca DOMANDE PREIMPOSTATE, cambia il testo tra le virgolette e salva. Nella web app: stesso blocco nel file `index.html` del repository pubblico cruscotto-app (matita ✏️ → Commit changes), oppure in `src/app.html` del repository privato prima di generare un nuovo rilascio.\n- **Modifica al volo**: nel pannello Analisi con Gemini puoi cambiare il testo prima di inviarlo. Il testo cambiato resta salvato sul dispositivo, anche dopo un aggiornamento, e lo segnala la scritta ✎ Testo modificato da te; Ripristina torna a quello del blocco.\n- **Modello dell'app**: Gestione → Gemini → Modello (ora: {MODELLO_APP}). In cima i consigliati (blocco `CONFIG_FISSA`, voce `modelli_gemini`), sotto gli altri modelli che Google rende disponibili alla tua chiave, aggiornati da soli." },
   { titolo: "Chiavi API: dove sono e come si cambiano",
     testo: "Le chiavi non vanno mai scritte in `config.ini`: è un file del repository, leggibile da chiunque abbia accesso.\n- **Chiave delle notizie della sera**: repository privato su GitHub → Settings → Secrets and variables → Actions → `GEMINI_API_KEY` → matita ✏️ (Update) → incolla la nuova chiave → Update secret.\n- **Chiave dell'app**: Gestione → Gemini → incolla la chiave → Salva. Resta cifrata su questo dispositivo, protetta da PIN e impronta; va inserita su ogni dispositivo.\n- **Nuove chiavi**: si creano gratis su Google AI Studio → API key. Non attivare la fatturazione sul progetto, così restano gratuite.\n- **Token GitHub**: Gestione → Collegamento a GitHub." },
   { titolo: "Protezione, suoni e vibrazione",
@@ -3185,7 +3195,7 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
   navigator.serviceWorker.register("sw.js").catch(function () { /* senza service worker funziona online */ });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   // nuova versione pubblicata? (all'apertura, al ritorno nell'app e ogni 30 minuti)
-  var crVer = "50532fc080ac", crCheck = function () {
+  var crVer = "9a243bc0a17d", crCheck = function () {
     fetch("sw.js", { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) {
       var m = /const VERSIONE = "([^"]+)"/.exec(t || "");
       if (m && m[1] !== crVer && window.crNewVersion) window.crNewVersion();
