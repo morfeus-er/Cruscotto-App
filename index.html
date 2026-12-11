@@ -59,7 +59,9 @@ button,select,input,textarea{font:inherit}
 input,select,textarea{padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--alt);color:var(--text);min-width:0;min-height:42px}
 textarea{width:100%;resize:vertical;line-height:1.5}
 .form{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
-.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:600}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:600;min-width:0;max-width:100%}
+.form label>select,.form label>input{width:100%;max-width:100%;text-overflow:ellipsis}
+.secret{-webkit-text-security:disc}
 .pill{font:600 12px/1 inherit;font-family:inherit;padding:8px 11px;border-radius:999px;border:1px solid var(--border);background:var(--alt);color:var(--text);cursor:pointer;min-height:34px}
 .pill:hover{border-color:var(--orange);color:var(--orange)}
 .err{color:var(--sell);font-size:13px;min-height:1.2em;margin-top:6px}
@@ -318,6 +320,10 @@ header .logo{cursor:pointer;-webkit-tap-highlight-color:transparent}
     <button type="button" role="tab" data-page="gestione" aria-selected="false">Gestione</button>
   </nav>
 
+  <div class="note bh bh-info" id="new-ver" role="status" hidden style="margin:0 0 10px;align-items:center">
+    <span class="bh-ico">↻</span><span class="bh-txt" style="flex:1">È disponibile una nuova versione del cruscotto.</span>
+    <button id="new-ver-go" type="button" class="btn accent" style="flex:none;padding:6px 12px">Aggiorna</button>
+  </div>
   <div class="status" id="status" role="status"></div>
 
   <!-- ===================== TITOLI ===================== -->
@@ -562,7 +568,7 @@ var CONFIG_FISSA = {
 
   // ---- Scritta in fondo alla schermata di sblocco e nella guida (logo ER) ----
   // {DATA} diventa l'anno e il mese del rilascio (ad esempio 2026/11), scritto dal programma
-  firma: "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.3 - {DATA}",
+  firma: "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.4 - {DATA}",
 
   // ---- Indirizzi internet del cruscotto ----
   indirizzi: {
@@ -901,7 +907,7 @@ var DATA_RILASCIO = "2026/12";
   }
   function lockDelay() { return prot && prot.lockAfter ? prot.lockAfter * 60000 : 30000; }
   function firma() {
-    return String((CONFIG_FISSA && CONFIG_FISSA.firma) || "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.3 - {DATA}")
+    return String((CONFIG_FISSA && CONFIG_FISSA.firma) || "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.4 - {DATA}")
       .replace("{DATA}", typeof DATA_RILASCIO === "string" ? DATA_RILASCIO : "");
   }
   function lkErr(t) { $("lk-err").textContent = t || ""; }
@@ -1017,11 +1023,11 @@ var DATA_RILASCIO = "2026/12";
   // il resto (compreso il listino BTP scaricato) resta sotto la schermata di sblocco
   function lockNow() {
     secrets = null; dekRaw = null;
-    $("cfg-token").value = fixed("token"); $("gm-key").value = fixed("gemini");
+    showSecret("cfg-token", !!fixed("token"), "github_pat_…"); showSecret("gm-key", !!fixed("gemini"), "AIzaSy…");
     try { var k = btpFrame && btpFrame.contentDocument.getElementById("apiKey"); if (k) k.value = ""; } catch (e) { /* niente */ }
     afterUnlock = function () {
-      $("cfg-token").value = loadCfg().token || ""; $("gm-key").value = geminiKey(); syncBtp();
-      if (!EMBEDDED && lastLoad && Date.now() - lastLoad > 600000) loadAll();
+      showSecret("cfg-token", !!loadCfg().token, "github_pat_…"); showSecret("gm-key", !!geminiKey(), "AIzaSy…"); syncBtp();
+      if (!EMBEDDED && !busy && lastLoad && Date.now() - lastLoad > 600000) loadAll();
     };
     showLock("lock");
   }
@@ -1067,6 +1073,7 @@ var DATA_RILASCIO = "2026/12";
     });
     $("sec-after").addEventListener("change", function () { prot.lockAfter = Number(this.value); saveProt(); status("Tempo di blocco salvato."); });
     $("sec-lock").addEventListener("click", lockNow);
+    secretize($("sec-p1")); secretize($("sec-p2"));
     $("sec-chg").addEventListener("click", function () { $("sec-chg-box").hidden = false; $("sec-p1").focus(); });
     $("sec-chg-go").addEventListener("click", function () {
       var a = $("sec-p1").value.trim(), b = $("sec-p2").value.trim();
@@ -1742,7 +1749,7 @@ var DATA_RILASCIO = "2026/12";
       '<span class="lv"><span class="s" style="border-radius:8px;padding:6px 10px"><span class="k" style="color:inherit">Supporto</span><b>' + money(hz.supporto, r.valuta) + "</b></span>" +
       '<span class="r" style="border-radius:8px;padding:6px 10px"><span class="k" style="color:inherit">Resistenza</span><b>' + money(hz.resistenza, r.valuta) + "</b></span></span>" +
       '<span style="display:block"><ul class="plain">' + hz.regole.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></span>" +
-      (bt ? '<span class="k" style="border-top:1px solid var(--line);padding-top:8px">Nell\'ultimo anno, seguendo i segnali: <b style="color:var(--text)">' + pct(bt.strategia) + "</b>, tenendo il titolo: <b style=\"color:var(--text)\">" + pct(bt.compra_e_tieni) + "</b></span>" : "") +
+      (bt ? '<span class="k" style="border-top:1px solid var(--line);padding-top:8px">Nell\'ultimo anno, seguendo i segnali: <b style="color:var(--text)">' + pct(bt.strategia) + "</b>" + (bt.tempo_investito != null ? " (investito il " + bt.tempo_investito + "% del tempo)" : "") + ", tenendo il titolo: <b style=\"color:var(--text)\">" + pct(bt.compra_e_tieni) + "</b></span>" : "") +
       "</div>";
   }
 
@@ -1851,31 +1858,57 @@ var DATA_RILASCIO = "2026/12";
   });
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  // elenco delle esecuzioni su GitHub durante un'attesa: un errore di rete (app sospesa, cambio di rete)
+  // restituisce null e si riprova al giro dopo; solo dopo circa 3 minuti di errori di fila l'attesa si ferma
+  function runsTolerant(c, st) {
+    return api(c, "/actions/workflows/" + WORKFLOW + "/runs?event=workflow_dispatch&per_page=5").then(function (j) {
+      st.fails = 0; return j;
+    }, function () {
+      if (++st.fails >= 18) throw new Error("GitHub non risponde da qualche minuto, controlla la rete");
+      return null;
+    });
+  }
   function dispatchAndWait(inputs, label) {
     var c = cfgReady();
     if (!c || busy) return Promise.resolve(false);
     setBusy(true);
-    var started = Date.now() - 15000, waited = 0;
+    // i secondi si contano dall'ora di partenza, non dalle attese: se il telefono sospende l'app
+    // o si cambia schermata il conteggio resta giusto; un errore di rete durante l'attesa non ferma nulla
+    var started = Date.now() - 15000, t0 = Date.now(), waitState = { fails: 0 }, own = "", foreignAt = 0;
+    function secs() { return Math.floor((Date.now() - t0) / 1000); }
+    function show() {
+      var s = secs();
+      own = label + ": in corso su GitHub (" + Math.floor(s / 60) + " min " + (s % 60) + " s)…";
+      status(own); foreignAt = 0;
+    }
+    // un altro messaggio nella riga di stato resta visibile qualche secondo, poi torna il conteggio
+    var ticker = setInterval(function () {
+      if (!own) return;
+      var cur = $("status").textContent;
+      if (cur === own || !cur) { show(); return; }
+      if (!foreignAt) foreignAt = Date.now();
+      else if (Date.now() - foreignAt > 6000) show();
+    }, 1000);
     status(label + ": richiesta inviata a GitHub…");
     function poll() {
       return sleep(10000).then(function () {
-        waited += 10;
-        return api(c, "/actions/workflows/" + WORKFLOW + "/runs?event=workflow_dispatch&per_page=5");
+        return runsTolerant(c, waitState).catch(function (e) { throw new Error(label + ": " + e.message + ", poi premi Aggiorna."); });
       }).then(function (j) {
+        if (!j) return poll();
         var run = (j.workflow_runs || []).filter(function (r) { return Date.parse(r.created_at) >= started; })[0];
         if (run && run.status === "completed") {
           if (run.conclusion !== "success") throw new Error(label + ": l'esecuzione su GitHub non è andata a buon fine. Controlla la scheda Actions.");
           return true;
         }
-        if (waited > 1200) throw new Error(label + ": GitHub ci sta mettendo più del previsto. Riprova con Aggiorna tra qualche minuto.");
-        status(label + ": in corso su GitHub (" + Math.floor(waited / 60) + " min " + (waited % 60) + " s)…");
+        if (secs() > 1200) throw new Error(label + ": GitHub ci sta mettendo più del previsto. Riprova con Aggiorna tra qualche minuto.");
+        if (!own) show();
         return poll();
       });
     }
     return api(c, "/actions/workflows/" + WORKFLOW + "/dispatches", { method: "POST", body: { ref: c.branch || "main", inputs: inputs } })
-      .then(poll)
-      .then(function () { return loadAll().then(function () { return true; }); })
-      .catch(function (e) { status(e.message); return false; })
+      .then(function () { show(); return poll(); })
+      .then(function () { clearInterval(ticker); own = ""; return loadAll().then(function () { return true; }); })
+      .catch(function (e) { clearInterval(ticker); own = ""; status(e.message); return false; })
       .then(function (ok) {
         setBusy(false);
         if (!ok) sfx("errore"); else if (inputs.modalita !== "comando") sfx("fatto");
@@ -2081,9 +2114,12 @@ var DATA_RILASCIO = "2026/12";
           if (r.status === 429) throw new Error("Limite gratuito di Gemini raggiunto: riprova tra qualche minuto o cambia modello in Gestione.");
           throw new Error("Gemini ha risposto con errore " + r.status + ". " + msg);
         }
-        var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+        var cand = (j.candidates || [])[0] || {};
+        var parts = (cand.content || {}).parts || [];
         var text = parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ""; }).join("").trim();
         if (!text) throw new Error("Gemini non ha restituito testo: riprova.");
+        // risposta interrotta per lunghezza: lo si dice, invece di mostrarla come se fosse completa
+        if (cand.finishReason === "MAX_TOKENS") text += "\n\n**Risposta interrotta da Gemini perché troppo lunga**: riprova o chiedi una risposta più breve.";
         return text;
       });
     }, function () { throw new Error("Gemini non è raggiungibile: controlla la connessione."); });
@@ -2364,10 +2400,12 @@ var DATA_RILASCIO = "2026/12";
       sfx(kind === "warn" ? "errore" : "fatto");
       liveMsg(text, kind);
     }
+    var waitState = { fails: 0 };
     function poll(waited) {
       return sleep(10000).then(function () {
-        return api(c, "/actions/workflows/" + WORKFLOW + "/runs?event=workflow_dispatch&per_page=5");
+        return runsTolerant(c, waitState);
       }).then(function (j) {
+        if (!j) return poll(waited + 10);
         var run = (j.workflow_runs || []).filter(function (r) { return Date.parse(r.created_at) >= started; })[0];
         if (run && run.status === "completed") return run;
         if (waited > 900) throw new Error("GitHub ci sta mettendo più del previsto, riprova più tardi");
@@ -2413,10 +2451,12 @@ var DATA_RILASCIO = "2026/12";
       sfx(ok ? "fatto" : "errore");
       storeMsg(msg, kind || (ok ? "ok" : "warn"));
     }
+    var waitState = { fails: 0 };
     function poll(waited) {
       return sleep(10000).then(function () {
-        return api(c, "/actions/workflows/" + WORKFLOW + "/runs?event=workflow_dispatch&per_page=5");
+        return runsTolerant(c, waitState);
       }).then(function (j) {
+        if (!j) return poll(waited + 10);
         var run = (j.workflow_runs || []).filter(function (r) { return Date.parse(r.created_at) >= started; })[0];
         if (run && run.status === "completed") return run;
         if (waited > 600) throw new Error("GitHub ci sta mettendo più del previsto");
@@ -2558,6 +2598,31 @@ var DATA_RILASCIO = "2026/12";
   // ------------------------------------------------------------ pulsanti
   $("btn-refresh").addEventListener("click", loadAll);
   $("btn-refresh-ref").addEventListener("click", loadAll);
+  // ------------------------------------------------------------ nuova versione disponibile (1.3.4)
+  // la web app confronta la propria versione con quella pubblicata (sw.js): se è cambiata propone di aggiornare
+  window.crNewVersion = function () { $("new-ver").hidden = false; };
+  $("new-ver-go").addEventListener("click", function () {
+    var go = function () { location.reload(); };
+    try {
+      navigator.serviceWorker.getRegistration().then(function (r) { return r && r.update(); }).then(go, go);
+    } catch (e) { go(); }
+  });
+  // ------------------------------------------------------------ chiave e token: mai scritti nelle caselle (1.3.4)
+  // Chrome propone di salvare come "password" le caselle password già piene: le caselle restano vuote, con
+  // l'indicazione "salvata", e sono caselle di testo con i pallini (niente proposta di salvataggio)
+  var SECRET_IDS = ["lk-pin", "lk-new1", "lk-new2", "gm-key", "cfg-token"];
+  function secretize(el) {
+    if (!el || !(window.CSS && CSS.supports && CSS.supports("-webkit-text-security", "disc"))) return;
+    el.type = "text"; el.classList.add("secret");
+    el.setAttribute("autocomplete", "off"); el.setAttribute("autocapitalize", "off"); el.setAttribute("spellcheck", "false");
+    el.setAttribute("data-lpignore", "true");
+  }
+  SECRET_IDS.forEach(function (id) { secretize($(id)); });
+  function showSecret(id, has, empty) {
+    var el = $(id);
+    el.value = "";
+    el.placeholder = has ? (id === "cfg-token" ? "Salvato ✓ (scrivi solo per cambiarlo)" : "Salvata ✓ (scrivi solo per cambiarla)") : empty;
+  }
   // ------------------------------------------------------------ analisi della sera non partita (1.3.3)
   // GitHub a volte salta gli avvii programmati: dopo le 19:30 di un giorno di Borsa, se l'analisi della sera
   // manca e su GitHub non c'è un'esecuzione in corso, un riquadro in Titoli permette di avviarla
@@ -2814,16 +2879,16 @@ var DATA_RILASCIO = "2026/12";
       }).catch(function () { /* senza rete o chiave non valida: resta l'elenco salvato */ });
   }
   rebuildModels(); fillModelSelect();
-  $("gm-key").value = geminiKey();
+  showSecret("gm-key", !!geminiKey(), "AIzaSy…");
   function refreshModelLabels() { document.querySelectorAll(".gemini").forEach(function (s) { if (s._showModel) s._showModel(); }); }
   $("gm-save").addEventListener("click", function () {
-    var k = $("gm-key").value.trim();
+    var k = $("gm-key").value.trim() || geminiKey();     // casella vuota = resta la chiave salvata
     if (!k) { $("gm-err").textContent = "Incolla la chiave Gemini."; return; }
     $("gm-err").textContent = "";
     store.set("gemini_model_v11", $("gm-model").value);
     var cur = secrets || { token: (loadCfg().token && !fixed("token") ? loadCfg().token : ""), gemini: "" };
     protectAndSave({ token: cur.token, gemini: k }, function () {
-      refreshModelLabels(); syncBtp(); refreshGoogleModels(true);
+      refreshModelLabels(); syncBtp(); refreshGoogleModels(true); showSecret("gm-key", true, "");
       status("Impostazioni di Gemini salvate (chiave cifrata su questo dispositivo).");
     });
   });
@@ -2831,23 +2896,23 @@ var DATA_RILASCIO = "2026/12";
   $("gm-forget").addEventListener("click", function () {
     store.del("gemini_api_key");
     if (prot && secrets) storeSecrets({ token: secrets.token, gemini: "" });
-    $("gm-key").value = fixed("gemini");
+    showSecret("gm-key", !!fixed("gemini"), "AIzaSy…");
     status(fixed("gemini") ? "Chiave cancellata dal browser: resta quella scritta nel file." : "Chiave Gemini cancellata da questo browser.");
   });
   $("btn-save").addEventListener("click", function () {
     var c = { owner: $("cfg-owner").value.trim(), repo: $("cfg-repo").value.trim(),
-      branch: $("cfg-branch").value.trim() || "main", token: $("cfg-token").value.trim() };
+      branch: $("cfg-branch").value.trim() || "main", token: $("cfg-token").value.trim() || loadCfg().token || fixed("token") || "" };
     if (!c.owner || !c.repo || !c.token) { $("cfg-err").textContent = "Compila utente, repository e token."; return; }
     $("cfg-err").textContent = "";
-    if (fixed("token") && c.token === fixed("token")) { saveCfg(c); showPage("titoli"); loadAll(); return; }
+    if (fixed("token") && c.token === fixed("token")) { saveCfg(c); showSecret("cfg-token", true, ""); showPage("titoli"); loadAll(); return; }
     protectAndSave({ token: c.token, gemini: (secrets && secrets.gemini) || "" }, function () {
-      saveCfg(c);
+      saveCfg(c); showSecret("cfg-token", true, "");
       showPage("titoli");
       loadAll();
     });
   });
   $("btn-forget").addEventListener("click", function () {
-    store.del(KEY); $("cfg-token").value = fixed("token");
+    store.del(KEY); showSecret("cfg-token", !!fixed("token"), "github_pat_…");
     if (prot && secrets) {
       if (secrets.gemini) storeSecrets({ token: "", gemini: secrets.gemini }).then(renderSecCard);
       else if (!fixed("token")) { prot = null; secrets = null; dekRaw = null; saveProt(); renderSecCard(); }
@@ -3014,8 +3079,8 @@ var DATA_RILASCIO = "2026/12";
   document.querySelectorAll(".gemini").forEach(initGemini);
   var cfg = loadCfg();
   $("cfg-owner").value = cfg.owner || ""; $("cfg-repo").value = cfg.repo || "";
-  $("cfg-branch").value = cfg.branch || "main"; $("cfg-token").value = cfg.token || "";
-  $("gm-key").value = geminiKey();
+  $("cfg-branch").value = cfg.branch || "main";
+  showSecret("cfg-token", !!(cfg.token || fixed("token")), "github_pat_…"); showSecret("gm-key", !!geminiKey(), "AIzaSy…");
   var startPage = store.get("cruscotto.pagina");
   showPage(["titoli", "btp", "riferimenti", "portafoglio", "gestione"].indexOf(startPage) >= 0 ? startPage : "titoli");
   $("aistudio-link").href = URLS.aistudio || "https://aistudio.google.com/apikey";
@@ -3061,7 +3126,7 @@ window.DOMANDE_PREIMPOSTATE = {
     { id: "panoramica", etichetta: "Panoramica a 3 mesi",
       testo: "Agisci come analista finanziario prudente. Valuta i titoli di questa pagina usando solo i dati forniti: segnali di breve, medio e lungo termine, livelli di supporto e resistenza, risultati del backtest e notizie recenti. Per ogni titolo indica in due righe la situazione attuale e tre scenari a 3 mesi (favorevole, di base, sfavorevole), spiegando quali livelli di prezzo o quali notizie confermerebbero ciascuno. Segnala i titoli in cui tecnica e notizie non vanno d'accordo. Poi identifica i 3 titoli migliori e i 3 peggiori in prospettiva a 3 mesi, considerando insieme forza e concordanza dei segnali, affidabilità del metodo nel backtest e notizie, e spiega in poche righe il perché di ciascuno. Se i titoli sono meno di sei, adatta il numero. Chiudi con una tabella riassuntiva. Non inventare dati o notizie: se un'informazione manca, dillo. Rispondi in italiano, in modo sintetico." },
     { id: "titolo", etichetta: "Approfondimento sul titolo aperto", serve_titolo_aperto: true,
-      testo: "Agisci come analista finanziario. Analizza in dettaglio il titolo selezionato: cosa dicono i tre orizzonti, quanto sono affidabili alla luce del backtest, cosa indicano le notizie recenti. Descrivi gli scenari a 3 mesi con i livelli da osservare, e i principali rischi. Usa solo i dati forniti e rispondi in italiano." },
+      testo: "Agisci come analista finanziario. Analizza in dettaglio il titolo selezionato: cosa dicono i tre orizzonti, quanto sono affidabili alla luce del backtest, cosa indicano le notizie recenti. Poi indica il momento: il medio termine dice se conviene essere dentro o fuori, il breve dice quando. Se il medio è positivo, di' se oggi è un buon momento per entrare (breve non negativo, prezzo vicino al supporto) o a quale livello aspettarlo; se è negativo, quando conviene uscire o alleggerire (verso la resistenza) e quando non aspettare più (sotto la rottura); se è \"=\", cosa dovrebbe succedere per cambiare idea. Descrivi gli scenari a 3 mesi con i livelli da osservare, e i principali rischi. Usa solo i dati forniti e rispondi in italiano." },
     { id: "rischi", etichetta: "Rischi e coerenza della lista",
       testo: "Agisci come analista del rischio. Esamina l'insieme dei titoli: settori e mercati troppo concentrati, titoli che si muovono insieme, segnali in contraddizione tra loro o con le notizie, titoli che negli ultimi mesi hanno reso meno dell'€STR. Indica i tre punti di attenzione più importanti. Rispondi in italiano." }
   ],
@@ -3096,6 +3161,8 @@ window.GUIDA_APP = [
     testo: "A ogni analisi nei giorni di Borsa il programma su GitHub legge i prezzi da Borsa Italiana, senza che tu debba aprire nulla.\n- **Listino BTP**: tutti i BTP del MOT, salvati nello storico BTP su GitHub (una riga per titolo per giorno, vale l'ultima lettura). Si salvano solo i dati di fatto: prezzo, descrizione, scadenza e cedola come la mostra il listino; rendimento netto e duration li calcola la pagina BTP quando la apri.\n- **Pagina BTP**: si apre già piena con l'ultimo salvataggio dello storico (della sera o fatto da te), pronta per filtri e Analisi con Gemini (anche la simulazione di vendita anticipata). In alto c'è scritto quanti titoli, di che giorno e di che ora; ci sono solo i titoli che quel giorno avevano un prezzo.\n- **Altre obbligazioni in portafoglio** (anche BOT e titoli di Stato fuori dal listino BTP): la prima volta il programma cerca la scheda del titolo su Borsa Italiana (MOT, EuroTLX, ExtraMOT) e ne memorizza l'indirizzo; dalle sere dopo va a colpo sicuro. Se cambi gli indirizzi delle schede in `config.ini`, i titoli non trovati si cercano di nuovo subito. Se non la trova te lo scrive in Da controllare: puoi inserire il prezzo con Prezzo di oggi oppure indicare tu la pagina con il comando del bot `pagina ISIN indirizzo`.\n- **Quale prezzo vince in Portafoglio**: prezzo a mano di oggi, poi il più recente tra Aggiorna prezzi, listino scaricato ora e prezzi della sera, poi l'ultimo prezzo a mano, infine quello di acquisto.\n- **Se Borsa Italiana non risponde** o la pagina non si legge: resta l'ultimo prezzo salvato e compare un avviso in Da controllare. Nel registro dell'analisi su GitHub (Actions) c'è l'inizio della pagina ricevuta, utile per capire cosa è cambiato." },
   { titolo: "Cosa salva e cosa no",
     testo: "Pulsanti e momenti che leggono i prezzi, e che cosa scrivono su GitHub.\n- **Analisi della sera**: salva sempre lo storico BTP e i prezzi delle obbligazioni. È lei che comanda.\n- **Scarica dati** (pagina BTP): scarica il listino completo del momento e lo mostra nell'app, anche nel Portafoglio finché l'app resta aperta. Non salva nulla su GitHub.\n- **Forza aggiornamento e salvataggio dati** (pagina BTP, dentro Espandi): riscarica il listino da capo e salva i titoli con prezzo nello storico BTP, come rete di sicurezza se la sera qualcosa non va. L'avanzamento è in alto; alla fine un suono e il messaggio in verde (o il suono di errore e il motivo). Per ogni titolo e giorno vale l'ultima lettura: se salvi la mattina, la sera l'analisi la sostituisce con il prezzo di chiusura.\n- **Aggiorna prezzi** (Portafoglio): GitHub legge in 1–2 minuti i prezzi del momento dei soli titoli in portafoglio (BTP, obbligazioni, azioni ed ETF) con lo stesso motore della sera. Non tocca storico né CSV: scrive solo un piccolo file temporaneo, sovrascritto ogni volta, che vale fino alla prossima analisi. Sotto il prezzo compare \"del momento, oggi 10:32\".\n- **Prezzo di oggi a mano**: salvato su GitHub in `prezzi_manuali.csv`; per quel giorno vale su tutti gli altri." },
+  { titolo: "Come leggere i segnali",
+    testo: "Ogni sera ogni orizzonte riceve un punteggio da −10 a +10, tecnica e notizie insieme. Il segno dice la direzione, il numero la forza.\n- **+ positivo**: il punteggio ha superato +{SOGLIA}. Da +1 a +3 segnale debole: valuta entrata; da +4 a +7 compra; da +8 a +10 compra con decisione.\n- **− negativo**: il punteggio è sceso sotto −{SOGLIA}. Da −1 a −3 segnale debole: valuta uscita; da −4 a −7 vendi; da −8 a −10 esci.\n- **= neutro**: il punteggio è tra −{SOGLIA} e +{SOGLIA}. Il numero dice quanto è lontano dalle soglie: =0 vicino a una soglia, da tenere d'occhio; da =8 in su laterale netto.\n\n**Quando il segnale cambia** (riquadro Cambi di segnale): il passaggio a + vale come acquisto, il passaggio a − come vendita. Il passaggio a = non è un'operazione: chi è dentro resta dentro, chi è fuori resta fuori. È la stessa regola della verifica sul passato.\n\n**I tre orizzonti insieme**\n- Il **medio** dice **se** stare dentro o fuori: è il segnale principale.\n- Il **breve** dice **quando**: con il medio positivo conviene entrare con il breve non negativo e il prezzo vicino al supporto; con il medio negativo conviene uscire verso la resistenza, e senza aspettare se il prezzo chiude sotto la rottura.\n- Il **lungo** dà il contesto: un medio positivo con il lungo negativo è più spesso un rimbalzo, da trattare con prudenza.\n\n**Perché \"valuta\" se la verifica compra già a +1**: la verifica sul passato segue la regola alla lettera, compra al primo + e vende al primo −. Un segnale da +1 a +3 però è appena oltre la soglia e può tornare a = in pochi giorni: \"valuta\" ricorda di guardare breve, lungo e notizie prima di decidere. I segnali da ±4 in su sono rari.\n\n**Leggere la verifica sul passato**\n- Le operazioni sono eseguite alla **chiusura del giorno dopo** il segnale, perché il segnale nasce la sera a mercato chiuso.\n- Per le sedute **registrate** usa i voti salvati quella sera, notizie comprese; le sedute precedenti sono **ricostruite** con la sola tecnica. Il conteggio è scritto sotto i riquadri.\n- **Tenendo il titolo** può battere i segnali quando il titolo sale quasi senza pause: il metodo esce a ogni calo e rientra più in alto, pagando ogni volta. I segnali servono soprattutto a evitare i crolli: guarda anche la **perdita massima**.\n- **Investito il …% del tempo**: la parte dell'anno in cui il metodo era dentro il titolo. Il confronto resta tra i due risultati, ma meno tempo investito vuol dire anche meno rischio, perché sei fuori durante i cali, e più liquidità subito disponibile per altro." },
   { titolo: "I calcoli del segnale",
     testo: "Numeri usati qui sotto: {ORIGINE}.\n- **Tecnica**: tre voti da −10 a +10, uno per orizzonte. Breve (prossimi giorni): medie a 5 e 10 giorni, MACD veloce, RSI a 5 giorni, variazione a 5 giorni, punto pivot. Medio (prossime settimane): medie a 50 e 200 giorni, MACD, RSI a 14 giorni, variazione a 20 giorni, forza della tendenza (ADX). Lungo (prossimi mesi): media a 200 giorni e sua pendenza, variazioni a 6 e 12 mesi, media a 50 contro quella a 200.\n- **Notizie**: media dei voti di Gemini (da −10 a +10) pesata per rilevanza e freschezza (oggi 1, ieri 0,6, due giorni fa 0,3); più articoli sullo stesso fatto contano una volta sola.\n- **Punteggio**: {PESO_TECNICA} × tecnica + {PESO_NOTIZIE} × notizie; sul lungo termine {PESO_TECNICA_LUNGO} × tecnica + {PESO_NOTIZIE_LUNGO} × notizie.\n- **Segnale**: se il punteggio arriva a ±{SOGLIA} il segnale è + o − con forza da 1 a 10, ridotta quando tecnica e notizie non sono d'accordo. Sotto la soglia è \"=\": più è alto, più il titolo è calmo (mercato laterale, notizie tranquille); vicino alla soglia scende.\n- **Riquadri Cambi di segnale e Da controllare** (pagina Titoli): si chiudono con ✕ o scorrendoli a destra o a sinistra; restano nascosti su questo dispositivo fino all'analisi successiva.\n- **Livelli**: supporto, resistenza e soglia di rottura per ogni orizzonte, con le indicazioni compra se scende verso…, vendi se sale verso…." },
   { titolo: "Verifica sul passato e backtest",
@@ -3117,6 +3184,15 @@ window.GUIDA_APP = [
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   navigator.serviceWorker.register("sw.js").catch(function () { /* senza service worker funziona online */ });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+  // nuova versione pubblicata? (all'apertura, al ritorno nell'app e ogni 30 minuti)
+  var crVer = "50532fc080ac", crCheck = function () {
+    fetch("sw.js", { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) {
+      var m = /const VERSIONE = "([^"]+)"/.exec(t || "");
+      if (m && m[1] !== crVer && window.crNewVersion) window.crNewVersion();
+    }).catch(function () { /* senza rete: nessun controllo */ });
+  };
+  setTimeout(crCheck, 5000); setInterval(crCheck, 1800000);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") crCheck(); });
 }
 </script>
 </body>
