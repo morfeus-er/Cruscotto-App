@@ -60,7 +60,7 @@ input,select,textarea{padding:9px 11px;border-radius:8px;border:1px solid var(--
 textarea{width:100%;resize:vertical;line-height:1.5}
 .form{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
 .form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:600;min-width:0;max-width:100%}
-.form label>select,.form label>input{width:100%;max-width:100%;text-overflow:ellipsis}
+.form label>select,.form label>input:not([type=checkbox]):not([type=radio]){width:100%;max-width:100%;text-overflow:ellipsis}
 .secret{-webkit-text-security:disc}
 .pill{font:600 12px/1 inherit;font-family:inherit;padding:8px 11px;border-radius:999px;border:1px solid var(--border);background:var(--alt);color:var(--text);cursor:pointer;min-height:34px}
 .pill:hover{border-color:var(--orange);color:var(--orange)}
@@ -119,6 +119,7 @@ details.row[open]>summary,details.row[open]>.detail{background:var(--alt)}
 .lv .s{background:var(--buy-bg);color:var(--buy)}.lv .r{background:var(--sell-bg);color:var(--sell)}
 .lv b{display:block}
 ul.plain{margin:4px 0;padding-left:20px}
+ul.perche>li{margin-bottom:4px;line-height:1.5}
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .sw{width:20px;height:0;border-top:2px solid}
@@ -568,7 +569,7 @@ var CONFIG_FISSA = {
 
   // ---- Scritta in fondo alla schermata di sblocco e nella guida (logo ER) ----
   // {DATA} diventa l'anno e il mese del rilascio (ad esempio 2026/11), scritto dal programma
-  firma: "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.5 - {DATA}",
+  firma: "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.7 - {DATA}",
 
   // ---- Indirizzi internet del cruscotto ----
   indirizzi: {
@@ -907,7 +908,7 @@ var DATA_RILASCIO = "2026/12";
   }
   function lockDelay() { return prot && prot.lockAfter ? prot.lockAfter * 60000 : 30000; }
   function firma() {
-    return String((CONFIG_FISSA && CONFIG_FISSA.firma) || "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.5 - {DATA}")
+    return String((CONFIG_FISSA && CONFIG_FISSA.firma) || "Cruscotto Borsa - Sviluppato da Elio Rinaldo - Versione 1.3.7 - {DATA}")
       .replace("{DATA}", typeof DATA_RILASCIO === "string" ? DATA_RILASCIO : "");
   }
   function lkErr(t) { $("lk-err").textContent = t || ""; }
@@ -1806,6 +1807,19 @@ var DATA_RILASCIO = "2026/12";
       '<p class="k">Questa verifica usa i segnali registrati ogni sera, notizie comprese, e si aggiorna da sola.</p>';
   }
 
+  // riquadro "Perché" (1.3.7): tecnica con i contributi, notizie, segnale con il perché del segno e del numero
+  function percheHtml(r, hz) {
+    if (!hz.perche) {
+      return '<ul class="plain"><li>Tecnica ' + esc(minus(hz.tecnica_label)) + ": " + esc(hz.motivi.join(", ")) + "</li>" +
+        (r.riepilogo_notizie || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>";
+    }
+    var li = function (x) {
+      return "<li><b>" + esc(x.t) + "</b>" + (x.d ? ": " + esc(x.d) : "") +
+        (x.sub ? '<ul class="plain" style="margin-top:2px">' + x.sub.map(li).join("") + "</ul>" : "") + "</li>";
+    };
+    return '<ul class="plain perche">' + hz.perche.map(li).join("") + "</ul>";
+  }
+
   function detailHtml(r) {
     var h = chosen[r.ticker] || "medio", hz = r.orizzonti[h], label = HZ.filter(function (x) { return x[0] === h; })[0][1];
     var tabs = '<div class="tabs" role="tablist" aria-label="Orizzonte">' + HZ.map(function (x) {
@@ -1814,9 +1828,11 @@ var DATA_RILASCIO = "2026/12";
     var cards = '<div class="hz">' + HZ.map(function (x) { return horizonCard(r, x[0], x[1], x[2], x[0] === h); }).join("") + "</div>";
     var news = (r.notizie_list || []).map(function (n) {
       var v = parseInt(n.voto, 10) || 0;
-      return '<li><span class="vote ' + cls(signOf(v)) + '">' + minus(v > 0 ? "+" + v : v) + '</span> <a href="' + esc(n.link) + '" target="_blank" rel="noopener">' + esc(n.titolo) + '</a> <span class="k">' + esc(n.fonte) + ". " + esc(n.motivo) + "</span></li>";
+      return '<li><span class="vote ' + cls(signOf(v)) + '">' + minus(v > 0 ? "+" + v : v) + '</span> <a href="' + esc(n.link) + '" target="_blank" rel="noopener">' + esc(n.titolo) + '</a> <span class="k">' + esc(n.fonte) + (n.data ? " · " + esc(dm(String(n.data).slice(0, 10))) : "") + ". " + esc(n.motivo) + "</span></li>";
     }).join("");
-    var hist = (r.storico || []).map(function (x) { return '<span class="chip ' + cls(x.segnale.charAt(0)) + '">' + esc(dm(x.data)) + " " + esc(minus(x.segnale)) + "</span>"; }).join("");
+    // 1.3.7: ultimi segnali dell'orizzonte scelto (dati vecchi: solo medio termine)
+    var histHz = r.storico_orizzonti && r.storico_orizzonti[h];
+    var hist = (histHz || r.storico || []).map(function (x) { return '<span class="chip ' + cls(x.segnale.charAt(0)) + '">' + esc(dm(x.data)) + " " + esc(minus(x.segnale)) + "</span>"; }).join("");
     return tabs + cards +
       (r.provvisorio ? '<p class="k">Dato provvisorio: la seduta non era ancora chiusa.</p>' : "") +
       (r.squeeze ? '<p class="k">Attenzione: oscillazioni molto compresse, spesso precedono un movimento brusco.</p>' : "") +
@@ -1829,9 +1845,8 @@ var DATA_RILASCIO = "2026/12";
       '<div class="scroll chart-scroll"><div style="min-width:560px">' + chartSvg(r, h) + "</div></div>" +
       tradesHtml(r, hz.backtest) +
       (h === "medio" ? "<h3>Segnali reali registrati</h3>" + recordedHtml(r) : "") +
-      "<h3>Perché</h3><ul class=\"plain\"><li>Tecnica " + esc(minus(hz.tecnica_label)) + ": " + esc(hz.motivi.join(", ")) + "</li>" +
-      (r.riepilogo_notizie || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
-      '<h3>Ultimi segnali di medio termine</h3><div class="chips">' + (hist || '<span class="k">Primo giorno di storico.</span>') + "</div>" +
+      "<h3>Perché</h3>" + percheHtml(r, hz) +
+      "<h3>Ultimi segnali di " + (histHz ? label.toLowerCase() : "medio") + ' termine</h3><div class="chips">' + (hist || '<span class="k">Primo giorno di storico.</span>') + "</div>" +
       "<h3>Notizie</h3>" + (news ? '<ul class="plain">' + news + "</ul>" : '<p class="k">Nessuna notizia recente collegata.</p>');
   }
 
@@ -2012,6 +2027,26 @@ var DATA_RILASCIO = "2026/12";
     return out.join("");
   }
 
+  function percheText(p, full) {
+    var out = {};
+    p.forEach(function (x, i) {
+      if (x.sub) {
+        out.segnale = x.t;
+        out.perche_segno = x.sub[0] && x.sub[0].d;
+        out.perche_forza = x.sub[1] && x.sub[1].d;
+      } else if (i === 0) { if (full) out.tecnica = x.t + ": " + x.d; }
+      else out.notizie = x.t + ": " + x.d;
+    });
+    return out;
+  }
+  // regole fisse del cruscotto (voce "regole" di DOMANDE_PREIMPOSTATE): aggiunte a ogni domanda delle pagine
+  // Titoli e Portafoglio, non mostrate nel riquadro; soglia e pesi presi dall'ultima analisi
+  function regoleGemini(page) {
+    var t = String((window.DOMANDE_PREIMPOSTATE || {}).regole || "").trim();
+    if (!t || (page !== "titoli" && page !== "portafoglio")) return "";
+    var v = guideValues();
+    return t.replace(/\{([A-Z_]+)\}/g, function (m, k) { return v[k] != null ? v[k] : m; });
+  }
   function compactTitle(r, full) {
     var o = { nome: r.nome, ticker: r.ticker, valuta: r.valuta, prezzo: r.prezzo, var_giorno: r["var"], var_3m: r.var3m, var_12m: r.var12m,
       segnale_medio: r.segnale, significato: r.significato, voto_notizie: r.notizie_label, n_notizie: r.n_notizie, orizzonti: {} };
@@ -2019,13 +2054,16 @@ var DATA_RILASCIO = "2026/12";
       var h = (r.orizzonti || {})[x[0]];
       if (!h) return;
       var bt = h.backtest || {};
-      o.orizzonti[x[0]] = { segnale: h.segnale, significato: h.significato, voto_tecnico: h.tecnica, concordanza: h.concordanza_label,
+      o.orizzonti[x[0]] = { segnale: h.segnale, significato: h.significato, punteggio: h.grezzo, voto_tecnico: h.tecnica, concordanza: h.concordanza_label,
         supporto: h.supporto, resistenza: h.resistenza, rottura: h.rottura,
         backtest_1_anno: bt.strategia === undefined ? null : { seguendo_segnali: bt.strategia, tenendo_titolo: bt.compra_e_tieni,
           perdita_max: bt.perdita_max, operazioni: bt.operazioni, operazioni_vincenti_percento: bt.vincenti } };
       if (full) o.orizzonti[x[0]].motivi = h.motivi;
+      // 1.3.7: la spiegazione del riquadro "Perché" (segnale, segno, forza, notizie; tecnica pezzo per pezzo solo nell'approfondimento)
+      if (h.perche) o.orizzonti[x[0]].perche = percheText(h.perche, full);
     });
-    o.notizie = (r.notizie_list || []).slice(0, full ? 6 : 3).map(function (n) { return { titolo: n.titolo, voto: n.voto, motivo: n.motivo }; });
+    if (r.n_notizie_contate != null) o.n_notizie_contate = r.n_notizie_contate;
+    o.notizie = (r.notizie_list || []).slice(0, full ? 6 : 3).map(function (n) { return { data: String(n.data || "").slice(0, 10), titolo: n.titolo, voto: n.voto, rilevanza: n.rilevanza, motivo: n.motivo }; });
     if (r.registrati && !r.registrati.in_costruzione) o.segnali_reali_registrati = { dal: r.registrati.inizio, risultato: r.registrati.strategia, tenendo_titolo: r.registrati.compra_e_tieni };
     return o;
   }
@@ -2162,7 +2200,8 @@ var DATA_RILASCIO = "2026/12";
         out.innerHTML = '<p class="err">Preparo il listino BTP salvato dal cruscotto: premi di nuovo Analizza tra qualche secondo.</p>'; return;
       }
       var question = txt.value.trim() || preset().testo, model = geminiModel(), btn = this;
-      var prompt = question + "\n\nI dati qui sotto vengono dal mio cruscotto personale (prezzi, segnali calcolati, backtest, notizie valutate). Usa solo questi dati.\n\nDATI (JSON):\n" + JSON.stringify(payload(page, sel.value));
+      var regole = regoleGemini(page);
+      var prompt = question + (regole ? "\n\n" + regole : "") + "\n\nI dati qui sotto vengono dal mio cruscotto personale (prezzi, segnali calcolati, backtest, notizie valutate). Usa solo questi dati.\n\nDATI (JSON):\n" + JSON.stringify(payload(page, sel.value));
       btn.disabled = true;
       out.innerHTML = '<p class="k">Gemini sta analizzando i dati… di solito servono da 10 a 60 secondi.</p>';
       callGemini(key, model, prompt).then(function (text) {
@@ -3011,7 +3050,7 @@ var DATA_RILASCIO = "2026/12";
       GIORNI_NOTIZIE: String(d.giorni_notizie), COMMISSIONE: dec(d.commissione * 100) + "%", GIORNI_BACKTEST: String(d.giorni_backtest),
       MODELLI_SERA: (d.modelli_gemini || []).join(" → "), MODELLO_APP: modelName(geminiModel()),
       SEC_GEMINI: String(d.secondi_gemini || 180), MIN_GEMINI: String(d.minuti_gemini || 15),
-      ORIGINE: p ? "valori dell’ultima analisi (" + dmy((current.generato || "").slice(0, 10)) + ")" : "valori predefiniti: l’analisi caricata non li riporta ancora"
+      ORIGINE: p ? "pesi e soglia in uso, modificabili in config.ini" : "valori predefiniti: l’analisi caricata non li riporta ancora"
     };
   }
   var guidePushed = false;
@@ -3128,15 +3167,19 @@ var DATA_RILASCIO = "2026/12";
    - testo: la domanda inviata a Gemini, insieme ai dati della pagina
    - istruzione: regola di rigore inviata a Gemini con ogni domanda del
      cruscotto e della pagina BTP (sostituisce il parametro "temperature")
+   - regole (dalla 1.3.7): come funziona il cruscotto; aggiunta, senza
+     mostrarla, a ogni domanda delle pagine Titoli e Portafoglio. {SOGLIA},
+     {PESO_TECNICA} e simili vengono sostituiti con i valori in uso
    A ogni nuova versione del file, ricopia questo blocco dalla versione vecchia.
    ===================================================================== */
 window.DOMANDE_PREIMPOSTATE = {
   istruzione: "Sei un analista finanziario rigoroso e analitico. Ragiona solo sui dati forniti e sulle fonti che consulti: niente supposizioni, niente fantasia, nessun numero, nome o indirizzo inventato. Se un dato manca o non è affidabile, dillo chiaramente. A parità di dati, la valutazione deve essere sempre la stessa. Rispondi in italiano.",
+  regole: "REGOLE DEL CRUSCOTTO (come leggere i dati qui sotto):\n- Ogni titolo ha tre orizzonti con ruoli diversi. Il MEDIO termine (prossime settimane) dice SE conviene essere dentro o fuori: è il segnale principale. Il BREVE (prossimi giorni) dice QUANDO entrare o uscire. Il LUNGO (prossimi mesi) dà il CONTESTO: un medio positivo con il lungo negativo è più spesso un rimbalzo.\n- Per ogni orizzonte il punteggio è: peso tecnica × voto tecnico + peso notizie × voto notizie (breve e medio {PESO_TECNICA} e {PESO_NOTIZIE}, lungo {PESO_TECNICA_LUNGO} e {PESO_NOTIZIE_LUNGO}); i voti vanno da −10 a +10. Le notizie sono una media pesata per rilevanza e freschezza degli ultimi giorni.\n- Segno: punteggio da +{SOGLIA} in su = \"+\"; da −{SOGLIA} in giù = \"−\"; strettamente in mezzo = \"=\". Il numero dopo il segno è la FORZA, da 0 a 10. Con + o − è la spinta verso l'acquisto o la vendita: 1–3 debole (valutare), 4–7 compra o vendi, 8–10 deciso. Con \"=\" è quanto è netto lo stare fermi: =0 non è chiaro, da =8 in su laterale netto.\n- Un \"=\" può essere con OUTLOOK positivo o negativo (punteggio oltre i tre quarti della soglia: pende verso un + o un −, e la forza non supera 2), INCERTO (tecnica e notizie in direzioni opposte, o mercato mosso senza direzione) o LATERALE. Il campo \"perche\" di ogni orizzonte lo dice con i numeri: usalo.\n- Quando tecnica e notizie hanno segni opposti la forza si riduce (concordanza bassa): è un segnale meno affidabile.\n- Regola del metodo: il passaggio del segno a + vale come acquisto, a − come vendita; il passaggio a \"=\" non è un'operazione, chi è dentro resta dentro. Il backtest applica questa regola all'ultimo anno, eseguendo alla chiusura del giorno dopo il segnale; \"tenendo il titolo\" è chi compra e non fa nulla.\n- Livelli di ogni orizzonte: supporto = zona di acquisto, resistenza = zona di vendita, rottura = sotto questo prezzo il quadro peggiora e non conviene aspettare.\n- I segnali sono calcolati dal programma: non ricalcolarli e non contraddirli. Spiegali, valutane l'affidabilità con il backtest e le notizie, indica livelli e rischi. Non costituiscono consulenza finanziaria.",
   titoli: [
     { id: "panoramica", etichetta: "Panoramica a 3 mesi",
-      testo: "Agisci come analista finanziario prudente. Valuta i titoli di questa pagina usando solo i dati forniti: segnali di breve, medio e lungo termine, livelli di supporto e resistenza, risultati del backtest e notizie recenti. Per ogni titolo indica in due righe la situazione attuale e tre scenari a 3 mesi (favorevole, di base, sfavorevole), spiegando quali livelli di prezzo o quali notizie confermerebbero ciascuno. Segnala i titoli in cui tecnica e notizie non vanno d'accordo. Poi identifica i 3 titoli migliori e i 3 peggiori in prospettiva a 3 mesi, considerando insieme forza e concordanza dei segnali, affidabilità del metodo nel backtest e notizie, e spiega in poche righe il perché di ciascuno. Se i titoli sono meno di sei, adatta il numero. Chiudi con una tabella riassuntiva. Non inventare dati o notizie: se un'informazione manca, dillo. Rispondi in italiano, in modo sintetico." },
+      testo: "Agisci come analista finanziario prudente. Valuta i titoli di questa pagina usando solo i dati forniti: segnali di breve, medio e lungo termine letti con i loro ruoli (medio = se, breve = quando, lungo = contesto), l'outlook degli \"=\" vicini alla soglia, livelli di supporto e resistenza, risultati del backtest e notizie recenti. Per ogni titolo indica in due righe la situazione attuale e tre scenari a 3 mesi (favorevole, di base, sfavorevole), spiegando quali livelli di prezzo o quali notizie confermerebbero ciascuno. Segnala i titoli in cui tecnica e notizie non vanno d'accordo. Poi identifica i 3 titoli migliori e i 3 peggiori in prospettiva a 3 mesi, considerando insieme forza e concordanza dei segnali, affidabilità del metodo nel backtest e notizie, e spiega in poche righe il perché di ciascuno. Se i titoli sono meno di sei, adatta il numero. Chiudi con una tabella riassuntiva. Non inventare dati o notizie: se un'informazione manca, dillo. Rispondi in italiano, in modo sintetico." },
     { id: "titolo", etichetta: "Approfondimento sul titolo aperto", serve_titolo_aperto: true,
-      testo: "Agisci come analista finanziario. Analizza in dettaglio il titolo selezionato: cosa dicono i tre orizzonti, quanto sono affidabili alla luce del backtest, cosa indicano le notizie recenti. Poi indica il momento: il medio termine dice se conviene essere dentro o fuori, il breve dice quando. Se il medio è positivo, di' se oggi è un buon momento per entrare (breve non negativo, prezzo vicino al supporto) o a quale livello aspettarlo; se è negativo, quando conviene uscire o alleggerire (verso la resistenza) e quando non aspettare più (sotto la rottura); se è \"=\", cosa dovrebbe succedere per cambiare idea. Descrivi gli scenari a 3 mesi con i livelli da osservare, e i principali rischi. Usa solo i dati forniti e rispondi in italiano." },
+      testo: "Agisci come analista finanziario. Analizza in dettaglio il titolo selezionato: cosa dicono i tre orizzonti, quanto sono affidabili alla luce del backtest, cosa indicano le notizie recenti. Poi indica il momento, secondo i ruoli dei tre orizzonti: se il medio è positivo, di' se oggi è un buon momento per entrare (breve non negativo, prezzo vicino al supporto) o a quale livello aspettarlo; se è negativo, quando conviene uscire o alleggerire (verso la resistenza) e quando non aspettare più (sotto la rottura); se è \"=\", cosa dovrebbe succedere per cambiare idea. Descrivi gli scenari a 3 mesi con i livelli da osservare, e i principali rischi. Usa solo i dati forniti e rispondi in italiano." },
     { id: "rischi", etichetta: "Rischi e coerenza della lista",
       testo: "Agisci come analista del rischio. Esamina l'insieme dei titoli: settori e mercati troppo concentrati, titoli che si muovono insieme, segnali in contraddizione tra loro o con le notizie, titoli che negli ultimi mesi hanno reso meno dell'€STR. Indica i tre punti di attenzione più importanti. Rispondi in italiano." }
   ],
@@ -3172,9 +3215,9 @@ window.GUIDA_APP = [
   { titolo: "Cosa salva e cosa no",
     testo: "Pulsanti e momenti che leggono i prezzi, e che cosa scrivono su GitHub.\n- **Analisi della sera**: salva sempre lo storico BTP e i prezzi delle obbligazioni. È lei che comanda.\n- **Scarica dati** (pagina BTP): scarica il listino completo del momento e lo mostra nell'app, anche nel Portafoglio finché l'app resta aperta. Non salva nulla su GitHub.\n- **Forza aggiornamento e salvataggio dati** (pagina BTP, dentro Espandi): riscarica il listino da capo e salva i titoli con prezzo nello storico BTP, come rete di sicurezza se la sera qualcosa non va. L'avanzamento è in alto; alla fine un suono e il messaggio in verde (o il suono di errore e il motivo). Per ogni titolo e giorno vale l'ultima lettura: se salvi la mattina, la sera l'analisi la sostituisce con il prezzo di chiusura.\n- **Aggiorna prezzi** (Portafoglio): GitHub legge in 1–2 minuti i prezzi del momento dei soli titoli in portafoglio (BTP, obbligazioni, azioni ed ETF) con lo stesso motore della sera. Non tocca storico né CSV: scrive solo un piccolo file temporaneo, sovrascritto ogni volta, che vale fino alla prossima analisi. Sotto il prezzo compare \"del momento, oggi 10:32\".\n- **Prezzo di oggi a mano**: salvato su GitHub in `prezzi_manuali.csv`; per quel giorno vale su tutti gli altri." },
   { titolo: "Come leggere i segnali",
-    testo: "Ogni sera ogni orizzonte riceve un punteggio da −10 a +10, tecnica e notizie insieme. Il segno dice la direzione, il numero la forza.\n- **+ positivo**: il punteggio ha superato +{SOGLIA}. Da +1 a +3 segnale debole: valuta entrata; da +4 a +7 compra; da +8 a +10 compra con decisione.\n- **− negativo**: il punteggio è sceso sotto −{SOGLIA}. Da −1 a −3 segnale debole: valuta uscita; da −4 a −7 vendi; da −8 a −10 esci.\n- **= neutro**: il punteggio è tra −{SOGLIA} e +{SOGLIA}. Il numero dice quanto è lontano dalle soglie: =0 vicino a una soglia, da tenere d'occhio; da =8 in su laterale netto.\n\n**Quando il segnale cambia** (riquadro Cambi di segnale): il passaggio a + vale come acquisto, il passaggio a − come vendita. Il passaggio a = non è un'operazione: chi è dentro resta dentro, chi è fuori resta fuori. È la stessa regola della verifica sul passato.\n\n**I tre orizzonti insieme**\n- Il **medio** dice **se** stare dentro o fuori: è il segnale principale.\n- Il **breve** dice **quando**: con il medio positivo conviene entrare con il breve non negativo e il prezzo vicino al supporto; con il medio negativo conviene uscire verso la resistenza, e senza aspettare se il prezzo chiude sotto la rottura.\n- Il **lungo** dà il contesto: un medio positivo con il lungo negativo è più spesso un rimbalzo, da trattare con prudenza.\n\n**Perché \"valuta\" se la verifica compra già a +1**: la verifica sul passato segue la regola alla lettera, compra al primo + e vende al primo −. Un segnale da +1 a +3 però è appena oltre la soglia e può tornare a = in pochi giorni: \"valuta\" ricorda di guardare breve, lungo e notizie prima di decidere. I segnali da ±4 in su sono rari.\n\n**Leggere la verifica sul passato**\n- Le operazioni sono eseguite alla **chiusura del giorno dopo** il segnale, perché il segnale nasce la sera a mercato chiuso.\n- Per le sedute **registrate** usa i voti salvati quella sera, notizie comprese; le sedute precedenti sono **ricostruite** con la sola tecnica. Il conteggio è scritto sotto i riquadri.\n- **Tenendo il titolo** può battere i segnali quando il titolo sale quasi senza pause: il metodo esce a ogni calo e rientra più in alto, pagando ogni volta. I segnali servono soprattutto a evitare i crolli: guarda anche la **perdita massima**.\n- **Investito il …% del tempo**: la parte dell'anno in cui il metodo era dentro il titolo. Il confronto resta tra i due risultati, ma meno tempo investito vuol dire anche meno rischio, perché sei fuori durante i cali, e più liquidità subito disponibile per altro." },
+    testo: "Ogni sera ogni orizzonte riceve un punteggio da −10 a +10, tecnica e notizie insieme. Il segno dice la direzione, il numero la forza.\n- **+ positivo**: il punteggio ha superato +{SOGLIA}. Da +1 a +3 segnale debole: valuta entrata; da +4 a +7 compra; da +8 a +10 compra con decisione.\n- **− negativo**: il punteggio è sceso sotto −{SOGLIA}. Da −1 a −3 segnale debole: valuta uscita; da −4 a −7 vendi; da −8 a −10 esci.\n- **= neutro**: il punteggio è strettamente tra −{SOGLIA} e +{SOGLIA}. La forza dice quanto è netto lo stare fermi: =0 non è chiaro, da tenere d'occhio; da =8 in su laterale netto. Nel riquadro Perché trovi se l'\"=\" è vicino a una soglia (**outlook positivo o negativo**), **incerto** o **laterale**.\n\n**Quando il segnale cambia** (riquadro Cambi di segnale): il passaggio a + vale come acquisto, il passaggio a − come vendita. Il passaggio a = non è un'operazione: chi è dentro resta dentro, chi è fuori resta fuori. È la stessa regola della verifica sul passato.\n\n**I tre orizzonti insieme**\n- Il **medio** dice **se** stare dentro o fuori: è il segnale principale.\n- Il **breve** dice **quando**: con il medio positivo conviene entrare con il breve non negativo e il prezzo vicino al supporto; con il medio negativo conviene uscire verso la resistenza, e senza aspettare se il prezzo chiude sotto la rottura.\n- Il **lungo** dà il contesto: un medio positivo con il lungo negativo è più spesso un rimbalzo, da trattare con prudenza.\n\n**Perché \"valuta\" se la verifica compra già a +1**: la verifica sul passato segue la regola alla lettera, compra al primo + e vende al primo −. Un segnale da +1 a +3 però è appena oltre la soglia e può tornare a = in pochi giorni: \"valuta\" ricorda di guardare breve, lungo e notizie prima di decidere. I segnali da ±4 in su sono rari.\n\n**Leggere la verifica sul passato**\n- Le operazioni sono eseguite alla **chiusura del giorno dopo** il segnale, perché il segnale nasce la sera a mercato chiuso.\n- Per le sedute **registrate** usa i voti salvati quella sera, notizie comprese; le sedute precedenti sono **ricostruite** con la sola tecnica. Il conteggio è scritto sotto i riquadri.\n- **Tenendo il titolo** può battere i segnali quando il titolo sale quasi senza pause: il metodo esce a ogni calo e rientra più in alto, pagando ogni volta. I segnali servono soprattutto a evitare i crolli: guarda anche la **perdita massima**.\n- **Investito il …% del tempo**: la parte dell'anno in cui il metodo era dentro il titolo. Il confronto resta tra i due risultati, ma meno tempo investito vuol dire anche meno rischio, perché sei fuori durante i cali, e più liquidità subito disponibile per altro." },
   { titolo: "I calcoli del segnale",
-    testo: "Numeri usati qui sotto: {ORIGINE}.\n- **Tecnica**: tre voti da −10 a +10, uno per orizzonte. Breve (prossimi giorni): medie a 5 e 10 giorni, MACD veloce, RSI a 5 giorni, variazione a 5 giorni, punto pivot. Medio (prossime settimane): medie a 50 e 200 giorni, MACD, RSI a 14 giorni, variazione a 20 giorni, forza della tendenza (ADX). Lungo (prossimi mesi): media a 200 giorni e sua pendenza, variazioni a 6 e 12 mesi, media a 50 contro quella a 200.\n- **Notizie**: media dei voti di Gemini (da −10 a +10) pesata per rilevanza e freschezza (oggi 1, ieri 0,6, due giorni fa 0,3); più articoli sullo stesso fatto contano una volta sola.\n- **Punteggio**: {PESO_TECNICA} × tecnica + {PESO_NOTIZIE} × notizie; sul lungo termine {PESO_TECNICA_LUNGO} × tecnica + {PESO_NOTIZIE_LUNGO} × notizie.\n- **Segnale**: se il punteggio arriva a ±{SOGLIA} il segnale è + o − con forza da 1 a 10, ridotta quando tecnica e notizie non sono d'accordo. Sotto la soglia è \"=\": più è alto, più il titolo è calmo (mercato laterale, notizie tranquille); vicino alla soglia scende.\n- **Riquadri Cambi di segnale e Da controllare** (pagina Titoli): si chiudono con ✕ o scorrendoli a destra o a sinistra; restano nascosti su questo dispositivo fino all'analisi successiva.\n- **Livelli**: supporto, resistenza e soglia di rottura per ogni orizzonte, con le indicazioni compra se scende verso…, vendi se sale verso…." },
+    testo: "Numeri usati qui sotto: {ORIGINE}. Nella scheda di ogni titolo il riquadro **Perché** mostra questi conti con i numeri della sera, per l'orizzonte scelto.\n- **Tecnica**: un voto da −10 a +10 per orizzonte, somma di pezzi che valgono da −2 a +2 (la somma è limitata a ±10). **Breve** (prossimi giorni): prezzo e media a 5 giorni, media a 5 contro quella a 10, MACD veloce e sua direzione, RSI a 5 giorni, variazione a 5 giorni, prezzo contro il punto pivot. **Medio** (prossime settimane): prezzo e media a 50 giorni, media a 50 contro quella a 200, MACD e sua direzione, RSI a 14 giorni, variazione a 20 giorni, ADX. **Lungo** (prossimi mesi): prezzo e media a 200 giorni, pendenza della media a 200, variazioni a 6 e 12 mesi, media a 50 contro quella a 200. L'RSI conta al contrario: alto (ipercomprato) toglie, basso (ipervenduto) aggiunge.\n- **ADX**: misura la forza della tendenza, non la direzione. Nel voto del medio: sotto 20 vale 0 (mercato laterale), tra 20 e 25 ±1, sopra 25 ±2 nella direzione della tendenza. Entra anche nella calma dell'\"=\" per tutti gli orizzonti.\n- **Notizie**: media dei voti di Gemini (da −10 a +10) degli ultimi giorni, pesata per rilevanza (da 0 a 10) e freschezza (oggi 1, ieri 0,6, due giorni fa 0,3); più articoli sullo stesso fatto contano una volta sola. Nella scheda le notizie sono in ordine di importanza; la media le conta tutte, anche quelle oltre le 6 mostrate.\n- **Punteggio**: **breve e medio** {PESO_TECNICA} × tecnica + {PESO_NOTIZIE} × notizie; **lungo** {PESO_TECNICA_LUNGO} × tecnica + {PESO_NOTIZIE_LUNGO} × notizie.\n- **Segno**: punteggio da +{SOGLIA} in su → **+**; da −{SOGLIA} in giù → **−**; **\"=\" solo quando il punteggio è strettamente tra −{SOGLIA} e +{SOGLIA}**.\n- **Forza con + o −**: 1 + 9 × (|punteggio| − {SOGLIA}) / (10 − {SOGLIA}), da 1 a 10. Se tecnica e notizie hanno segno opposto la forza si moltiplica per (0,5 + 0,5 × accordo): al massimo si dimezza.\n- **Forza con \"=\"**: 10 × distanza × calma × accordo, da 0 a 10. **Distanza** = 1 − |punteggio| / {SOGLIA}: 1 a punteggio zero, 0 sulla soglia. **Calma** = 35% lateralità (1 con ADX 10 o meno, 0 con ADX 25 o più) + 40% sedute calme (quante delle ultime 20 con ADX sotto 20) + 25% stabilità delle notizie (giudizio di Gemini da 0 a 1; 0 senza notizie).\n- **Accordo**: 1 se tecnica e notizie vanno nella stessa direzione; se sono opposte, 1 − (il più debole dei due voti) / 5, mai sotto 0. Il 5 è una scelta di progetto, da verificare con i dati.\n- **Spiegazione dell'\"=\"** nel Perché: **outlook positivo o negativo** se il punteggio è oltre i tre quarti della soglia (±1,9 con soglia 2,5): pende verso un + o un −. Con l'outlook la forza non supera 2, perché vicino alla soglia la distanza è piccola: un =7 non ha mai outlook. Altrimenti **incerto** se tecnica e notizie vanno in direzioni opposte (accordo sotto 0,8) o il mercato non è calmo, **laterale** negli altri casi.\n- **Riquadri Cambi di segnale e Da controllare** (pagina Titoli): si chiudono con ✕ o scorrendoli a destra o a sinistra; restano nascosti su questo dispositivo fino all'analisi successiva.\n- **Livelli**: supporto, resistenza e soglia di rottura per ogni orizzonte, con le indicazioni compra se scende verso…, vendi se sale verso…." },
   { titolo: "Verifica sul passato e backtest",
     testo: "- **Verifica nella scheda di ogni titolo**: ultimi {GIORNI_BACKTEST} giorni; compra quando il punteggio supera +{SOGLIA}, vende quando scende sotto −{SOGLIA}, alla chiusura del giorno dopo, con una commissione dello {COMMISSIONE} per operazione. Per le sere già registrate usa i voti salvati, notizie comprese; per i giorni precedenti solo la tecnica.\n- **Backtest personalizzato** (pagina Titoli): scegli giorni, peso della tecnica e soglia e premi Avvia backtest (circa un minuto su GitHub). **Azzera** toglie i risultati da questo dispositivo finché non ne fai uno nuovo.\n- **Backtest e Gemini**: i risultati del backtest personalizzato vengono inviati a Gemini, nell'Analisi con Gemini della pagina Titoli, **solo se la sezione Backtest personalizzato è aperta**. Chiusa o azzerata, Gemini non li vede." },
   { titolo: "Notizie della sera: modelli Gemini",
@@ -3182,7 +3225,7 @@ window.GUIDA_APP = [
   { titolo: "Voti delle notizie: come cambiarne la sensibilità",
     testo: "- **Regole di voto**: repository privato → file `prompt_notizie.txt` → matita ✏️. È il testo che Gemini legge ogni sera: scala da −10 a +10, rilevanza, regole per cronache di Borsa e notizie generiche, istruzione di rigore. Per voti più decisi, ad esempio, togli o ammorbidisci la regola \"in caso di dubbio, voto vicino a 0\". Vale dalla sera dopo; le notizie già salvate non cambiano.\n- **Quanto contano le notizie**: `config.ini` → sezione `[segnali]`: `peso_tecnica` e `peso_notizie` (la somma deve fare 1, altrimenti compare un avviso in Da controllare) e `soglia` (più alta = segnali più prudenti).\n- **Quali notizie arrivano**: parole chiave di ogni titolo (Gestione → Titoli con segnali → Modifica, oppure il comando parole del bot). La prima parola chiave serve anche per cercare su Google News: sceglila precisa (ad esempio leonardo spa e non leonardo), così entrano meno notizie che non c'entrano." },
   { titolo: "Domande di Gemini nell'app",
-    testo: "- **Domande preimpostate** di Titoli, Riferimenti e Portafoglio e istruzione di rigore: blocco `DOMANDE_PREIMPOSTATE` in fondo al file del cruscotto. Nel file da computer: apri con il Blocco note, cerca DOMANDE PREIMPOSTATE, cambia il testo tra le virgolette e salva. Nella web app: stesso blocco nel file `index.html` del repository pubblico cruscotto-app (matita ✏️ → Commit changes), oppure in `src/app.html` del repository privato prima di generare un nuovo rilascio.\n- **Modifica al volo**: nel pannello Analisi con Gemini puoi cambiare il testo prima di inviarlo. Il testo cambiato resta salvato sul dispositivo, anche dopo un aggiornamento, e lo segnala la scritta ✎ Testo modificato da te; Ripristina torna a quello del blocco.\n- **Modello dell'app**: Gestione → Gemini → Modello (ora: {MODELLO_APP}). In cima i consigliati (blocco `CONFIG_FISSA`, voce `modelli_gemini`), sotto gli altri modelli che Google rende disponibili alla tua chiave, aggiornati da soli." },
+    testo: "- **Domande preimpostate** di Titoli, Riferimenti e Portafoglio, istruzione di rigore e **regole del cruscotto**: blocco `DOMANDE_PREIMPOSTATE` in fondo al file del cruscotto. Le regole (come leggere segnali, forza, outlook, ruoli di breve, medio e lungo, regola del metodo) vengono aggiunte a ogni domanda delle pagine Titoli e Portafoglio senza comparire nel riquadro, anche se la domanda l'hai scritta tu; insieme ai dati Gemini riceve, per ogni orizzonte, il punteggio e la spiegazione del riquadro Perché. Nel file da computer: apri con il Blocco note, cerca DOMANDE PREIMPOSTATE, cambia il testo tra le virgolette e salva. Nella web app: stesso blocco nel file `index.html` del repository pubblico cruscotto-app (matita ✏️ → Commit changes), oppure in `src/app.html` del repository privato prima di generare un nuovo rilascio.\n- **Modifica al volo**: nel pannello Analisi con Gemini puoi cambiare il testo prima di inviarlo. Il testo cambiato resta salvato sul dispositivo, anche dopo un aggiornamento, e lo segnala la scritta ✎ Testo modificato da te; Ripristina torna a quello del blocco.\n- **Modello dell'app**: Gestione → Gemini → Modello (ora: {MODELLO_APP}). In cima i consigliati (blocco `CONFIG_FISSA`, voce `modelli_gemini`), sotto gli altri modelli che Google rende disponibili alla tua chiave, aggiornati da soli." },
   { titolo: "Chiavi API: dove sono e come si cambiano",
     testo: "Le chiavi non vanno mai scritte in `config.ini`: è un file del repository, leggibile da chiunque abbia accesso.\n- **Chiave delle notizie della sera**: repository privato su GitHub → Settings → Secrets and variables → Actions → `GEMINI_API_KEY` → matita ✏️ (Update) → incolla la nuova chiave → Update secret.\n- **Chiave dell'app**: Gestione → Gemini → incolla la chiave → Salva. Resta cifrata su questo dispositivo, protetta da PIN e impronta; va inserita su ogni dispositivo.\n- **Nuove chiavi**: si creano gratis su Google AI Studio → API key. Non attivare la fatturazione sul progetto, così restano gratuite.\n- **Token GitHub**: Gestione → Collegamento a GitHub." },
   { titolo: "Protezione, suoni e vibrazione",
@@ -3195,7 +3238,7 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
   navigator.serviceWorker.register("sw.js").catch(function () { /* senza service worker funziona online */ });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   // nuova versione pubblicata? (all'apertura, al ritorno nell'app e ogni 30 minuti)
-  var crVer = "9a243bc0a17d", crCheck = function () {
+  var crVer = "be185acc8e9e", crCheck = function () {
     fetch("sw.js", { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) {
       var m = /const VERSIONE = "([^"]+)"/.exec(t || "");
       if (m && m[1] !== crVer && window.crNewVersion) window.crNewVersion();
